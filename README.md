@@ -13,7 +13,7 @@ It swaps `SaveGame/savegame/1` (and optionally `SaveGame/wraps`) before the game
 - **Safe switching:** Checks if `NeedForSpeedHeat.exe` is running and locks profile switching while the game is open. Checks the `NFSS` header and payload size before replacing the live save.
 - **Automatic backups:** Keeps an initial backup of your original save permanently, plus rolling snapshots before every switch or restore. Deleting a profile moves it to `data/trash/` instead of wiping it.
 - **Power-loss safe config:** Writes `config.json` and backup metadata via temp file + `sync_all()` + `.bak` fallback.
-- **Launch button:** Click a profile card to select it, then click **PLAY NFS HEAT** to launch (defaults to `steam://rungameid/1222680`, can be changed to an `.exe` path).
+- **Launch button:** Click a profile card to select it, then click **PLAY NFS HEAT** to launch. Auto-detects Steam (`steam://rungameid/1222680`, works on any drive) or `NeedForSpeedHeat.exe` from the Windows Registry / common paths, with native **Browse...** pickers in Settings.
 - **EN / ID:** Defaults to English with a quick `EN | ID` toggle in the footer and Settings.
 
 ## Using it
@@ -29,6 +29,10 @@ It swaps `SaveGame/savegame/1` (and optionally `SaveGame/wraps`) before the game
 - You can only load saves created by **your own EA account** — saves downloaded from other people will show up as corrupt.
 - When switching between your own local profiles, if EA App asks about a **Local vs Cloud Save** conflict, pick **Local Save** (or set EA App to **Go offline**).
 - The `REP` / `Bank` fields on profile cards are manual notes only; the `NFSS` save payload is encrypted, so the app doesn't read them automatically.
+
+## Platform
+
+**Windows only** (x86_64). Uses Windows process checks (`tasklist`), `explorer.exe`, native file/folder pickers, and embedded PE icons via `windres`.
 
 ## Building from source
 

@@ -107,7 +107,7 @@ impl Default for AppConfig {
     fn default() -> Self {
         Self {
             save_game_dir: detect_save_game_dir(),
-            launch_target: DEFAULT_LAUNCH_URI.to_string(),
+            launch_target: detect_launch_target(),
             include_wraps: true,
             language: Language::En,
             active_profile_id: None,
@@ -147,10 +147,6 @@ fn write_bytes_durable(path: &Path, bytes: &[u8]) -> Result<(), String> {
     }
     fs::rename(&tmp, path).map_err(|e| e.to_string())?;
     Ok(())
-}
-
-pub fn format_relative_id_time(iso: &str) -> String {
-    format_relative_time(iso, Language::Id)
 }
 
 pub fn format_relative_time(iso: &str, lang: Language) -> String {
@@ -480,6 +476,134 @@ fn slug_id(name: &str) -> String {
     let short_base: String = base.chars().take(18).collect();
     let ts = Utc::now().format("%Y%m%d_%H%M%S_%3f");
     format!("{}_{}", short_base, ts)
+}
+
+pub fn detect_launch_target() -> String {
+    #[cfg(target_os = "windows")]
+    {
+        // 1. Check Steam library manifest for AppID 1222680 first
+        let ps = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+# Check Steam InstallPath via registry
+$steamPath = (Get-ItemProperty 'HKCU:\SOFTWARE\Valve\Steam').SteamPath
+if ($steamPath) {
+    $m = Join-Path $steamPath 'steamapps\appmanifest_1222680.acf'
+    if (Test-Path $m) { Write-Output 'steam://rungameid/1222680'; exit 0 }
+    $vdf = Join-Path $steamPath 'steamapps\libraryfolders.vdf'
+    if (Test-Path $vdf) {
+        $text = Get-Content $vdf -Raw
+        foreach ($match in [regex]::Matches($text, '"path"\s+"([^"]+)"')) {
+            $lib = $match.Groups[1].Value -replace '\\\\', '\'
+            if (Test-Path (Join-Path $lib 'steamapps\appmanifest_1222680.acf')) {
+                Write-Output 'steam://rungameid/1222680'
+                exit 0
+            }
+        }
+    }
+}
+# 2. Check Windows Uninstall Registry for EA App / Origin / custom NFS Heat install
+$regRoots = @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+$entries = Get-ItemProperty $regRoots | Where-Object {
+    $_.DisplayName -match 'Need for Speed.*Heat' -and $_.InstallLocation
+}
+foreach ($e in $entries) {
+    $exe = Join-Path $e.InstallLocation 'NeedForSpeedHeat.exe'
+    if (Test-Path $exe) { Write-Output $exe; exit 0 }
+}
+# 3. Probe common install paths across drives C..G
+foreach ($drv in @('C', 'D', 'E', 'F', 'G')) {
+    $cands = @(
+        "${drv}:\Program Files\EA Games\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\EA Games\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\Games\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\Program Files (x86)\Origin Games\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\Origin Games\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\Program Files (x86)\Steam\steamapps\common\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\SteamLibrary\steamapps\common\Need for Speed Heat\NeedForSpeedHeat.exe",
+        "${drv}:\Games\Steam\steamapps\common\Need for Speed Heat\NeedForSpeedHeat.exe"
+    )
+    foreach ($c in $cands) {
+        if (Test-Path $c) { Write-Output $c; exit 0 }
+    }
+}
+"#;
+        if let Ok(output) = Command::new("powershell")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", ps])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+        {
+            let found = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !found.is_empty() {
+                return found;
+            }
+        }
+    }
+    DEFAULT_LAUNCH_URI.to_string()
+}
+
+pub fn pick_folder_dialog(title: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let safe_title = title.replace('\'', "''");
+        let ps = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.FolderBrowserDialog; \
+             $d.Description = '{}'; \
+             if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.SelectedPath }}",
+            safe_title
+        );
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(path))
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = title;
+        None
+    }
+}
+
+pub fn pick_exe_dialog(title: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        let safe_title = title.replace('\'', "''");
+        let ps = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; \
+             $d = New-Object System.Windows.Forms.OpenFileDialog; \
+             $d.Title = '{}'; \
+             $d.Filter = 'Executable (*.exe)|*.exe|All Files (*.*)|*.*'; \
+             if ($d.ShowDialog() -eq 'OK') {{ Write-Output $d.FileName }}",
+            safe_title
+        );
+        let out = Command::new("powershell")
+            .args(["-NoProfile", "-STA", "-WindowStyle", "Hidden", "-Command", &ps])
+            .creation_flags(CREATE_NO_WINDOW)
+            .output()
+            .ok()?;
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(path))
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = title;
+        None
+    }
 }
 
 pub fn is_nfs_heat_running() -> bool {

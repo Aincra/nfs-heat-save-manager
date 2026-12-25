@@ -1,8 +1,8 @@
 use crate::icons::{self, color_for, tinted_card_bg, PALETTE};
 use crate::save_core::{
-    data_root_dir, format_relative_time, format_time, is_nfs_heat_running, launch_game,
-    open_in_explorer, BackupEntry, Language, NewProfileSource, ProfileEntry, ProfileIcon,
-    SaveManager,
+    data_root_dir, detect_launch_target, format_relative_time, format_time, is_nfs_heat_running,
+    launch_game, open_in_explorer, pick_exe_dialog, pick_folder_dialog, BackupEntry, Language,
+    NewProfileSource, ProfileEntry, ProfileIcon, SaveManager,
 };
 use eframe::egui::{
     self, Align, Color32, ColorImage, FontData, FontDefinitions, FontFamily, FontId, Layout, Pos2,
@@ -218,10 +218,6 @@ impl HeatManagerApp {
 
     fn lang(&self) -> Language {
         self.mgr.config.language
-    }
-
-    fn t<'a>(&self, en: &'a str, id: &'a str) -> &'a str {
-        self.lang().tr(en, id)
     }
 
     fn set_language(&mut self, lang: Language) {
@@ -1809,23 +1805,54 @@ impl HeatManagerApp {
                             13.0,
                             TEXT_MAIN,
                         ));
-                        ui.add_sized(
-                            Vec2::new(ui.available_width(), 28.0),
-                            egui::TextEdit::singleline(&mut self.draft_save_dir),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.add_sized(
+                                Vec2::new((ui.available_width() - 92.0).max(180.0), 28.0),
+                                egui::TextEdit::singleline(&mut self.draft_save_dir),
+                            );
+                            if ui.button(lang.tr("Browse...", "Pilih...")).clicked() {
+                                if let Some(p) = pick_folder_dialog(lang.tr(
+                                    "Select Need for Speed Heat SaveGame folder",
+                                    "Pilih folder SaveGame Need for Speed Heat",
+                                )) {
+                                    self.draft_save_dir = p.to_string_lossy().to_string();
+                                }
+                            }
+                        });
                         ui.label(bold_text(
                             lang.tr("Launch Command / Exe Path:", "Perintah / Lokasi Peluncur Game:"),
                             13.0,
                             TEXT_MAIN,
                         ));
-                        ui.add_sized(
-                            Vec2::new(ui.available_width(), 28.0),
-                            egui::TextEdit::singleline(&mut self.draft_launch_target),
-                        );
+                        ui.horizontal(|ui| {
+                            ui.add_sized(
+                                Vec2::new((ui.available_width() - 186.0).max(150.0), 28.0),
+                                egui::TextEdit::singleline(&mut self.draft_launch_target),
+                            );
+                            if ui.button(lang.tr("Browse...", "Pilih...")).clicked() {
+                                if let Some(p) = pick_exe_dialog(lang.tr(
+                                    "Select NeedForSpeedHeat.exe",
+                                    "Pilih file NeedForSpeedHeat.exe",
+                                )) {
+                                    self.draft_launch_target = p.to_string_lossy().to_string();
+                                }
+                            }
+                            if ui.button(lang.tr("Auto-detect", "Deteksi")).clicked() {
+                                let detected = detect_launch_target();
+                                self.draft_launch_target = detected.clone();
+                                self.show_toast(
+                                    match lang {
+                                        Language::En => format!("Detected: {}", detected),
+                                        Language::Id => format!("Terdeteksi: {}", detected),
+                                    },
+                                    false,
+                                );
+                            }
+                        });
                         ui.label(
                             RichText::new(lang.tr(
-                                "Default Steam: steam://rungameid/1222680 (or path to .exe)",
-                                "Default Steam: steam://rungameid/1222680 (bisa juga diisi path .exe)",
+                                "Steam works on any drive via steam://rungameid/1222680. For EA App / Epic, click Auto-detect or Browse.",
+                                "Steam otomatis jalan di semua drive via steam://rungameid/1222680. Untuk EA App / Epic, klik Deteksi atau Pilih.",
                             ))
                             .size(11.0)
                             .color(TEXT_MUTED),
