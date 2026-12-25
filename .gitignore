@@ -1,0 +1,26 @@
+# Build output & compiled binaries
+/target/
+/*.exe
+/*.o
+/*.pdb
+
+# Personal save data, wraps, backups, trash & local config (NEVER commit!)
+/data/
+*.tmp
+*.bak
+*.log
+
+# Raw unoptimized design sources & personal archives (optimized files used by build are kept)
+/assets/*_src.*
+/assets/Icon.png
+/assets/Logo.jpeg
+*.rar
+*.7z
+*.zip
+
+# Environment / secrets / OS junk
+.env
+.env.*
+Thumbs.db
+Desktop.ini
+.DS_Store
