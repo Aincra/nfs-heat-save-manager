@@ -4,6 +4,8 @@ A small Windows desktop app for keeping separate local save profiles in *Need fo
 
 It swaps `SaveGame/savegame/1` (and optionally `SaveGame/wraps`) before the game starts, takes automatic backups before every change, and launches the game when you're ready. No memory editing, no DLL injection, no internet access.
 
+![NFS Heat Save Manager](assets/screenshot.png)
+
 ## What it does
 
 - **Separate profiles:** Start fresh or clone an existing profile (including the active one). Each card gets a name, color, icon, optional note, and optional manual REP/Bank labels.
